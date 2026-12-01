@@ -22,6 +22,7 @@ export interface Task {
   status: Status;
   priority: Priority;
   dueDate?: string;
+  reminderAt?: string;
   createdAt: string;
   completedAt?: string | null;
   subtasks?: Subtask[];

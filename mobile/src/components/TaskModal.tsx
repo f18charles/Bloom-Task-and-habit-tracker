@@ -11,7 +11,7 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Feather } from "@expo/vector-icons";
-import { format } from "date-fns";
+import { addHours, addDays, format } from "date-fns";
 import { errorMessage } from "../api/client";
 import { useAuth } from "../auth/AuthContext";
 import {
@@ -52,6 +52,7 @@ export default function TaskModal({
   const [status, setStatus] = useState<Status>("TODO");
   const [priority, setPriority] = useState<Priority>("MEDIUM");
   const [dueDate, setDueDate] = useState("");
+  const [reminderAt, setReminderAt] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -62,12 +63,39 @@ export default function TaskModal({
     setStatus(task?.status || defaultStatus);
     setPriority(task?.priority || "MEDIUM");
     setDueDate(task?.dueDate ? format(new Date(task.dueDate), "yyyy-MM-dd") : "");
+    setReminderAt(
+      task?.reminderAt ? format(new Date(task.reminderAt), "yyyy-MM-dd HH:mm") : ""
+    );
     setError(null);
     setBusy(false);
   }, [visible, task, defaultStatus]);
 
+  const setReminderPreset = (preset: "1h" | "tomorrow9" | "clear") => {
+    if (preset === "clear") {
+      setReminderAt("");
+      return;
+    }
+    if (preset === "1h") {
+      setReminderAt(format(addHours(new Date(), 1), "yyyy-MM-dd HH:mm"));
+      return;
+    }
+    const tomorrow = addDays(new Date(), 1);
+    tomorrow.setHours(9, 0, 0, 0);
+    setReminderAt(format(tomorrow, "yyyy-MM-dd HH:mm"));
+  };
+
   const save = async () => {
     if (!title.trim() || busy || !user) return;
+    let parsedReminderIso: string | null = null;
+    if (reminderAt.trim()) {
+      const candidate = new Date(reminderAt.trim().replace(" ", "T"));
+      if (Number.isNaN(candidate.getTime())) {
+        setError("Enter reminder as YYYY-MM-DD HH:mm (e.g. 2026-12-01 09:00).");
+        return;
+      }
+      parsedReminderIso = candidate.toISOString();
+    }
+
     setBusy(true);
     setError(null);
     const payload = {
@@ -76,6 +104,7 @@ export default function TaskModal({
       status,
       priority,
       dueDate: dueDate.trim() || undefined,
+      reminderAt: parsedReminderIso,
     };
     try {
       const result = task
@@ -193,6 +222,35 @@ export default function TaskModal({
                 placeholder="YYYY-MM-DD"
                 autoCapitalize="none"
               />
+            </View>
+
+            <View style={{ gap: 8 }}>
+              <Label>Reminder (optional)</Label>
+              <Input
+                value={reminderAt}
+                onChangeText={setReminderAt}
+                placeholder="YYYY-MM-DD HH:mm"
+                autoCapitalize="none"
+              />
+              <View style={s.chipRow}>
+                <Chip
+                  label="In 1 hour"
+                  selected={false}
+                  onPress={() => setReminderPreset("1h")}
+                />
+                <Chip
+                  label="Tomorrow 9:00"
+                  selected={false}
+                  onPress={() => setReminderPreset("tomorrow9")}
+                />
+                {reminderAt ? (
+                  <Chip
+                    label="Clear"
+                    selected={false}
+                    onPress={() => setReminderPreset("clear")}
+                  />
+                ) : null}
+              </View>
             </View>
 
             <View style={s.footer}>

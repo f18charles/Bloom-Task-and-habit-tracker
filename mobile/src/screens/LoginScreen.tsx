@@ -30,6 +30,7 @@ export default function LoginScreen() {
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [busy, setBusy] = useState(false);
   const [bioBusy, setBioBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -103,6 +104,7 @@ export default function LoginScreen() {
 
   const switchMode = (next: Mode) => {
     setMode(next);
+    setShowPassword(false);
     setError(null);
     setNotice(null);
   };
@@ -209,14 +211,32 @@ export default function LoginScreen() {
               {mode !== "forgot" ? (
                 <View>
                   <Label>Password</Label>
-                  <Input
-                    value={password}
-                    onChangeText={setPassword}
-                    placeholder="••••••••"
-                    secureTextEntry
-                    textContentType={isLogin ? "password" : "newPassword"}
-                    onSubmitEditing={submit}
-                  />
+                  <View style={s.passwordWrap}>
+                    <Input
+                      value={password}
+                      onChangeText={setPassword}
+                      placeholder="••••••••"
+                      secureTextEntry={!showPassword}
+                      autoCapitalize="none"
+                      autoCorrect={false}
+                      textContentType={isLogin ? "password" : "newPassword"}
+                      onSubmitEditing={submit}
+                      style={{ paddingRight: 48 }}
+                    />
+                    <TouchableOpacity
+                      onPress={() => setShowPassword((prev) => !prev)}
+                      hitSlop={10}
+                      accessibilityRole="button"
+                      accessibilityLabel={showPassword ? "Hide password" : "Show password"}
+                      style={s.eyeBtn}
+                    >
+                      <Feather
+                        name={showPassword ? "eye-off" : "eye"}
+                        size={18}
+                        color={colors.slate500}
+                      />
+                    </TouchableOpacity>
+                  </View>
                 </View>
               ) : null}
 
@@ -326,5 +346,14 @@ const s = StyleSheet.create({
   },
   noticeText: { color: colors.darkGreen, fontSize: 13, flex: 1 },
   link: { color: colors.primary, fontSize: 13 },
+  passwordWrap: { position: "relative", justifyContent: "center" },
+  eyeBtn: {
+    position: "absolute",
+    right: 14,
+    height: "100%",
+    justifyContent: "center",
+    alignItems: "center",
+    paddingHorizontal: 4,
+  },
   footer: { textAlign: "center", color: colors.subtle, fontSize: 12, marginTop: 22 },
 });

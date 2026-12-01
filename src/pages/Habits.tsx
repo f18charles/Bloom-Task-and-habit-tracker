@@ -9,7 +9,8 @@ import {
   Target,
   Trophy,
   Activity,
-  Repeat
+  Repeat,
+  Bell
 } from "lucide-react";
 import { motion, AnimatePresence } from "motion/react";
 import { format } from "date-fns";
@@ -19,7 +20,11 @@ import { CardSkeleton } from "../components/Skeleton.tsx";
 export default function Habits() {
   const { habits, fetchHabits, addHabit, logHabit, deleteHabit, isLoading } = useHabitStore();
   const [showAdd, setShowAdd] = useState(false);
-  const [newHabit, setNewHabit] = useState({ title: "", frequency: "DAILY" as const });
+  const [newHabit, setNewHabit] = useState<{
+    title: string;
+    frequency: "DAILY" | "WEEKLY";
+    reminderTime: string;
+  }>({ title: "", frequency: "DAILY", reminderTime: "" });
 
   useEffect(() => {
     fetchHabits();
@@ -27,8 +32,12 @@ export default function Habits() {
 
   const handleAdd = async (e: React.FormEvent) => {
     e.preventDefault();
-    await addHabit(newHabit);
-    setNewHabit({ title: "", frequency: "DAILY" });
+    await addHabit({
+      title: newHabit.title,
+      frequency: newHabit.frequency,
+      reminderTime: newHabit.reminderTime.trim() || null,
+    });
+    setNewHabit({ title: "", frequency: "DAILY", reminderTime: "" });
     setShowAdd(false);
   };
 
@@ -128,7 +137,7 @@ export default function Habits() {
             className="bloom-card p-10 border-4 border-bloom-pink/10 shadow-2xl relative"
           >
             <form onSubmit={handleAdd} className="space-y-8">
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
                 <div className="space-y-4">
                   <label className="block text-xs font-black uppercase tracking-[0.2em] text-bloom-pink">The Goal</label>
                   <input 
@@ -152,6 +161,16 @@ export default function Habits() {
                     <option value="DAILY">Daily</option>
                     <option value="WEEKLY">Weekly</option>
                   </select>
+                </div>
+                <div className="space-y-4">
+                  <label className="block text-xs font-black uppercase tracking-[0.2em] text-bloom-pink">Daily Reminder (Optional)</label>
+                  <input
+                    type="time"
+                    aria-label="Daily reminder time"
+                    className="w-full p-4 bg-slate-50 rounded-2xl font-bold text-slate-600 outline-none hover:bg-slate-100 transition-colors"
+                    value={newHabit.reminderTime}
+                    onChange={e => setNewHabit({...newHabit, reminderTime: e.target.value})}
+                  />
                 </div>
               </div>
               <div className="flex justify-end gap-4 border-t border-slate-50 pt-8">
@@ -234,11 +253,15 @@ export default function Habits() {
                   <h3 className={cn("text-xl font-black tracking-tight mb-2", completed ? "text-slate-500 line-through" : "text-slate-800 dark:text-white")}>
                     {habit.title}
                   </h3>
-                  <div className="flex items-center gap-4">
+                  <div className="flex items-center flex-wrap gap-2">
                     <span className="flex items-center gap-1.5 text-[10px] font-black text-slate-600 dark:text-slate-300 uppercase tracking-widest bg-slate-100 dark:bg-slate-800 px-3 py-1 rounded-full border border-transparent">
                       <CalendarDays className="w-3 h-3" /> {habit.frequency}
                     </span>
-                    {/* Streak indicator removed */}
+                    {habit.reminderTime && (
+                      <span className="flex items-center gap-1.5 text-[10px] font-black text-bloom-pink uppercase tracking-widest bg-bloom-pink/10 px-3 py-1 rounded-full">
+                        <Bell className="w-3 h-3" /> {habit.reminderTime}
+                      </span>
+                    )}
                   </div>
                 </div>
 

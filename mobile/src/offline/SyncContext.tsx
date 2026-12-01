@@ -1,6 +1,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { useAuth } from "../auth/AuthContext";
 import { clearUserOfflineData } from "./localDb";
+import { syncScheduledNotifications } from "../notifications/notificationService";
 import {
   getSyncState,
   refreshSyncStats,
@@ -34,7 +35,12 @@ export function SyncProvider({ children }: { children: React.ReactNode }) {
       return;
     }
     const stop = startForegroundSyncWorker(user.id);
+    syncScheduledNotifications(user.id);
+    const unsubData = subscribeDataSynced(() => {
+      syncScheduledNotifications(user.id);
+    });
     return () => {
+      unsubData();
       stop();
     };
   }, [user, locked]);

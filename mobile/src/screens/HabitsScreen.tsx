@@ -43,6 +43,7 @@ export default function HabitsScreen() {
   const [showAdd, setShowAdd] = useState(false);
   const [title, setTitle] = useState("");
   const [frequency, setFrequency] = useState<Habit["frequency"]>("DAILY");
+  const [reminderTime, setReminderTime] = useState("");
   const [adding, setAdding] = useState(false);
 
   const load = useCallback(async () => {
@@ -75,14 +76,22 @@ export default function HabitsScreen() {
 
   const add = async () => {
     if (!title.trim() || !user) return;
+    const trimmedTime = reminderTime.trim();
+    if (trimmedTime && !/^(?:[01]?\d|2[0-3]):[0-5]\d$/.test(trimmedTime)) {
+      setError("Enter reminder time in 24h HH:mm format (e.g. 08:30).");
+      return;
+    }
     setAdding(true);
+    setError(null);
     try {
       const { habit } = await createHabitOfflineFirst(user.id, {
         title: title.trim(),
         frequency,
+        reminderTime: trimmedTime || null,
       });
       setHabits((prev) => [habit, ...prev]);
       setTitle("");
+      setReminderTime("");
       setShowAdd(false);
     } catch (e) {
       setError(errorMessage(e));
@@ -205,6 +214,31 @@ export default function HabitsScreen() {
                 <Chip label="Weekly" selected={frequency === "WEEKLY"} onPress={() => setFrequency("WEEKLY")} />
               </View>
             </View>
+            <View>
+              <Text weight="black" style={s.addKicker}>
+                DAILY REMINDER (OPTIONAL)
+              </Text>
+              <Input
+                value={reminderTime}
+                onChangeText={setReminderTime}
+                placeholder="HH:mm (e.g. 08:00)"
+                autoCapitalize="none"
+                style={{ marginTop: 6 }}
+              />
+              <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 8 }}>
+                {["08:00", "12:00", "20:00"].map((t) => (
+                  <Chip
+                    key={t}
+                    label={t}
+                    selected={reminderTime === t}
+                    onPress={() => setReminderTime(t)}
+                  />
+                ))}
+                {reminderTime ? (
+                  <Chip label="Off" selected={false} onPress={() => setReminderTime("")} />
+                ) : null}
+              </View>
+            </View>
             <View style={s.addFooter}>
               <Button label="Later" variant="ghost" onPress={() => setShowAdd(false)} />
               <Button label="Start habit" onPress={add} busy={adding} disabled={!title.trim()} />
@@ -254,11 +288,21 @@ export default function HabitsScreen() {
                   {habit.title}
                 </Text>
 
-                <View style={s.freqChip}>
-                  <Feather name="calendar" size={11} color={colors.slate600} />
-                  <Text weight="black" style={s.freqText}>
-                    {habit.frequency}
-                  </Text>
+                <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+                  <View style={s.freqChip}>
+                    <Feather name="calendar" size={11} color={colors.slate600} />
+                    <Text weight="black" style={s.freqText}>
+                      {habit.frequency}
+                    </Text>
+                  </View>
+                  {habit.reminderTime ? (
+                    <View style={[s.freqChip, { backgroundColor: colors.primaryLight }]}>
+                      <Feather name="bell" size={11} color={colors.primary} />
+                      <Text weight="black" style={[s.freqText, { color: colors.primary }]}>
+                        {habit.reminderTime}
+                      </Text>
+                    </View>
+                  ) : null}
                 </View>
 
                 <View style={s.habitFooter}>

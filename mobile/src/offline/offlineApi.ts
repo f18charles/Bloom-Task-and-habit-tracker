@@ -22,11 +22,13 @@ import {
   upsertLocalTask,
 } from "./localDb";
 import { isDeviceOnline, isNetworkError, refreshSyncStats, syncNow } from "./syncWorker";
+import { syncScheduledNotifications } from "../notifications/notificationService";
 
 const localId = (prefix: string) =>
   `local-${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
 
 async function triggerSyncIfOnline(userId: string): Promise<boolean> {
+  syncScheduledNotifications(userId);
   await refreshSyncStats(userId);
   const online = await isDeviceOnline();
   if (online) {
@@ -189,6 +191,7 @@ export interface TaskWritePayload {
   status?: Task["status"];
   priority?: Task["priority"];
   dueDate?: string;
+  reminderAt?: string | null;
 }
 
 export async function createTaskOfflineFirst(
@@ -203,6 +206,7 @@ export async function createTaskOfflineFirst(
     status: payload.status ?? "TODO",
     priority: payload.priority ?? "MEDIUM",
     dueDate: payload.dueDate ? new Date(payload.dueDate).toISOString() : undefined,
+    reminderAt: payload.reminderAt ? new Date(payload.reminderAt).toISOString() : undefined,
     createdAt: now,
     completedAt: payload.status === "DONE" ? now : null,
     subtasks: [],
@@ -245,6 +249,9 @@ export async function updateTaskOfflineFirst(
     ...(patch.dueDate !== undefined
       ? { dueDate: patch.dueDate ? new Date(patch.dueDate).toISOString() : undefined }
       : {}),
+    ...(patch.reminderAt !== undefined
+      ? { reminderAt: patch.reminderAt ? new Date(patch.reminderAt).toISOString() : undefined }
+      : {}),
     completedAt,
   };
 
@@ -277,12 +284,14 @@ export async function deleteTaskOfflineFirst(
 
 export async function createHabitOfflineFirst(
   userId: string,
-  payload: { title: string; frequency: Habit["frequency"] }
+  payload: { title: string; frequency: Habit["frequency"]; reminderTime?: string | null }
 ): Promise<{ habit: Habit; queuedOffline: boolean }> {
+  const reminderTime = payload.reminderTime?.trim() || null;
   const habit: Habit = {
     id: localId("habit"),
     title: payload.title.trim(),
     frequency: payload.frequency,
+    reminderTime,
     logs: [],
   };
 
@@ -292,7 +301,11 @@ export async function createHabitOfflineFirst(
     opType: "HABIT_CREATE",
     entityType: "habit",
     entityId: habit.id,
-    payload: { title: habit.title, frequency: habit.frequency },
+    payload: {
+      title: habit.title,
+      frequency: habit.frequency,
+      ...(reminderTime ? { reminderTime } : {}),
+    },
   });
 
   const online = await triggerSyncIfOnline(userId);

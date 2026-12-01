@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { 
   Flower2, 
@@ -32,6 +32,7 @@ import {
   ResponsiveContainer 
 } from "recharts";
 import { useAuthStore } from "../store/useAuthStore.ts";
+import { markWelcomeViewed } from "../lib/welcomeCookie.ts";
 
 interface SandboxSubtaskLevel3 {
   id: string;
@@ -60,6 +61,10 @@ interface SandboxTask {
 export default function Welcome() {
   const { user } = useAuthStore();
   const navigate = useNavigate();
+
+  useEffect(() => {
+    markWelcomeViewed();
+  }, []);
 
   // Interactive Sandbox State
   const [sandboxTab, setSandboxTab] = useState<"tasks" | "habits" | "calendar" | "progress">("tasks");

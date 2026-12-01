@@ -11,10 +11,19 @@ import {
 } from "react-native";
 import { useFocusEffect } from "@react-navigation/native";
 import { Feather, MaterialCommunityIcons } from "@expo/vector-icons";
-import { formatDistanceToNow } from "date-fns";
 import { api, errorMessage } from "../api/client";
 import { useAuth } from "../auth/AuthContext";
 import { useSync } from "../offline/SyncContext";
+import {
+  DEFAULT_NOTIFICATION_PREFERENCES,
+  getNotificationPermissionGranted,
+  getNotificationPreferences,
+  NotificationPreferences,
+  requestNotificationPermissions,
+  saveNotificationPreferences,
+  sendTestNotification,
+  syncScheduledNotifications,
+} from "../notifications/notificationService";
 import {
   fetchCalendarStatusOfflineFirst,
   submitFeedbackOfflineFirst,
@@ -57,19 +66,20 @@ export default function SettingsScreen() {
 
   const {
     isOnline,
-    isSyncing,
     pendingCount,
-    lastSyncedAt,
-    summary,
     triggerSync,
     clearLocalCache,
-    refreshStats,
   } = useSync();
 
   const [calendar, setCalendar] = useState<CalendarStatus>({ connected: false });
   const [refreshing, setRefreshing] = useState(false);
   const [syncingCal, setSyncingCal] = useState(false);
   const [bioBusy, setBioBusy] = useState(false);
+  const [notifPrefs, setNotifPrefs] = useState<NotificationPreferences>(
+    DEFAULT_NOTIFICATION_PREFERENCES
+  );
+  const [notifGranted, setNotifGranted] = useState(false);
+  const [notifBusy, setNotifBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const [category, setCategory] = useState<Category>("GENERAL");
@@ -83,18 +93,21 @@ export default function SettingsScreen() {
     if (!user) return;
     try {
       setError(null);
-      const [calRes] = await Promise.all([
+      const [calRes, prefs, granted] = await Promise.all([
         fetchCalendarStatusOfflineFirst(user.id),
+        getNotificationPreferences(user.id),
+        getNotificationPermissionGranted(),
         refreshBiometricState(),
-        refreshStats(),
       ]);
       setCalendar(calRes.status);
+      setNotifPrefs(prefs);
+      setNotifGranted(granted);
     } catch (e) {
       setError(errorMessage(e));
     } finally {
       setRefreshing(false);
     }
-  }, [user, refreshBiometricState, refreshStats]);
+  }, [user, refreshBiometricState]);
 
   useFocusEffect(useCallback(() => { load(); }, [load]));
 
@@ -120,31 +133,55 @@ export default function SettingsScreen() {
     }
   };
 
-  const handleManualSync = async () => {
+  const updateNotifPref = async (patch: Partial<NotificationPreferences>) => {
+    if (!user || notifBusy) return;
+    setNotifBusy(true);
     setError(null);
     setNotice(null);
-    const ok = await triggerSync();
-    if (ok) {
-      setNotice("All device data synced with Bloom server.");
-    } else if (!isOnline) {
-      setError("You're currently offline. Changes remain queued on your phone.");
+    try {
+      if (patch.enabled) {
+        const granted = await requestNotificationPermissions();
+        setNotifGranted(granted);
+        if (!granted) {
+          setError("Notification permission is disabled in your phone Settings.");
+          setNotifPrefs(await saveNotificationPreferences(user.id, { enabled: false }));
+          return;
+        }
+      }
+      const next = await saveNotificationPreferences(user.id, patch);
+      setNotifPrefs(next);
+      await syncScheduledNotifications(user.id);
+    } finally {
+      setNotifBusy(false);
+    }
+  };
+
+  const handleTestNotification = async () => {
+    setError(null);
+    setNotice(null);
+    const res = await sendTestNotification();
+    if (res.ok) {
+      setNotifGranted(true);
+      setNotice("Test notification sent!");
+    } else if (res.error) {
+      setError(res.error);
     }
   };
 
   const handleClearCache = () => {
     const warn =
       pendingCount > 0
-        ? `You have ${pendingCount} unsynced ${pendingCount === 1 ? "change" : "changes"} queued offline. Clearing local data will discard them.`
-        : "This clears cached tasks, habits, and events stored on your phone and re-fetches them when online.";
+        ? "Some recent changes haven't synced yet. Clearing cache will discard them."
+        : "This clears cached data stored on your phone and refreshes from the server when online.";
 
-    Alert.alert("Clear Local Storage?", warn, [
+    Alert.alert("Clear Cache?", warn, [
       { text: "Cancel", style: "cancel" },
       {
-        text: pendingCount > 0 ? "Discard & Clear" : "Clear Cache",
+        text: "Clear Cache",
         style: "destructive",
         onPress: async () => {
           await clearLocalCache(true);
-          setNotice("Local SQLite cache cleared.");
+          setNotice("Local cache cleared.");
           if (isOnline) {
             await triggerSync();
           }
@@ -224,7 +261,7 @@ export default function SettingsScreen() {
   };
 
   return (
-    <Screen title="Settings" subtitle="Account, security, offline sync and feedback.">
+    <Screen title="Settings" subtitle="Account, security, reminders and feedback.">
       <ScrollView
         contentContainerStyle={s.content}
         refreshControl={
@@ -259,10 +296,24 @@ export default function SettingsScreen() {
               </Text>
             </View>
           </View>
-          <TouchableOpacity onPress={logout} style={s.signOut} accessibilityRole="button">
-            <Feather name="log-out" size={15} color={colors.danger} />
-            <Text weight="bold" style={s.signOutText}>Sign Out</Text>
-          </TouchableOpacity>
+          <View style={{ flexDirection: "row", gap: 10 }}>
+            <TouchableOpacity
+              onPress={handleClearCache}
+              style={s.clearCacheBtn}
+              accessibilityRole="button"
+            >
+              <Feather name="trash-2" size={14} color={colors.slate600} />
+              <Text weight="semibold" style={s.clearCacheText}>Clear Cache</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              onPress={logout}
+              style={[s.signOut, { flex: 1 }]}
+              accessibilityRole="button"
+            >
+              <Feather name="log-out" size={15} color={colors.danger} />
+              <Text weight="bold" style={s.signOutText}>Sign Out</Text>
+            </TouchableOpacity>
+          </View>
         </Card>
 
         <SectionLabel>SECURITY & BIOMETRICS</SectionLabel>
@@ -330,91 +381,118 @@ export default function SettingsScreen() {
           ) : null}
         </Card>
 
-        <SectionLabel>OFFLINE STORAGE & SYNC</SectionLabel>
+        <SectionLabel>NOTIFICATIONS & REMINDERS</SectionLabel>
         <Card style={{ gap: 14 }}>
           <View style={s.integrationRow}>
             <View
               style={[
                 s.integrationIcon,
                 {
-                  backgroundColor: isOnline ? colors.greenLight : colors.warningBg,
+                  backgroundColor:
+                    notifPrefs.enabled && notifGranted ? colors.primaryLight : colors.slate100,
                 },
               ]}
             >
               <Feather
-                name={isOnline ? "database" : "wifi-off"}
+                name="bell"
                 size={20}
-                color={isOnline ? colors.green : colors.warning}
+                color={notifPrefs.enabled && notifGranted ? colors.primary : colors.slate500}
               />
             </View>
             <View style={{ flex: 1, minWidth: 0 }}>
               <Text weight="bold" style={s.integrationTitle}>
-                {isSyncing
-                  ? "Syncing with Server..."
-                  : isOnline
-                    ? "On-Device SQLite · Online"
-                    : "On-Device SQLite · Offline"}
+                Push Reminders
               </Text>
               <Text style={s.integrationSub}>
-                {lastSyncedAt
-                  ? `Last synced ${formatDistanceToNow(new Date(lastSyncedAt), { addSuffix: true })}`
-                  : "Waiting for first sync"}
+                {!notifPrefs.enabled
+                  ? "Reminders are paused"
+                  : notifGranted
+                    ? "Active for tasks, habits & events"
+                    : "Tap switch to allow notifications"}
               </Text>
             </View>
-          </View>
-
-          <View style={s.statsGrid}>
-            <View style={s.statCell}>
-              <Text weight="black" style={s.statNum}>{summary.tasks}</Text>
-              <Text weight="bold" style={s.statLabel}>TASKS</Text>
-            </View>
-            <View style={s.statCell}>
-              <Text weight="black" style={s.statNum}>{summary.habits}</Text>
-              <Text weight="bold" style={s.statLabel}>HABITS</Text>
-            </View>
-            <View style={s.statCell}>
-              <Text weight="black" style={s.statNum}>{summary.events}</Text>
-              <Text weight="bold" style={s.statLabel}>EVENTS</Text>
-            </View>
-            <View
-              style={[
-                s.statCell,
-                pendingCount > 0 && { backgroundColor: colors.warningBg, borderColor: "#fed7aa" },
-              ]}
-            >
-              <Text
-                weight="black"
-                style={[s.statNum, pendingCount > 0 && { color: colors.warning }]}
-              >
-                {pendingCount}
-              </Text>
-              <Text
-                weight="bold"
-                style={[s.statLabel, pendingCount > 0 && { color: "#9a3412" }]}
-              >
-                QUEUED
-              </Text>
-            </View>
-          </View>
-
-          <View style={{ flexDirection: "row", gap: 9 }}>
-            <Button
-              label={isSyncing ? "Syncing..." : "Sync Now"}
-              small
-              onPress={handleManualSync}
-              busy={isSyncing}
-              disabled={!isOnline}
-              icon={<Feather name="refresh-cw" size={14} color={colors.white} />}
-              style={{ flex: 1 }}
-            />
-            <Button
-              label="Clear Cache"
-              small
-              variant="outline"
-              onPress={handleClearCache}
-              style={{ flex: 1 }}
+            <Switch
+              value={notifPrefs.enabled && notifGranted}
+              onValueChange={(next) => updateNotifPref({ enabled: next })}
+              disabled={notifBusy}
+              trackColor={{ true: colors.primary, false: colors.slate200 }}
+              thumbColor={colors.white}
             />
           </View>
+
+          {notifPrefs.enabled ? (
+            <>
+              <Divider />
+              <View style={s.integrationRow}>
+                <View style={{ flex: 1, minWidth: 0 }}>
+                  <Text weight="semibold" style={s.subToggleTitle}>Task Reminders</Text>
+                  <Text style={s.integrationSub}>Alert at scheduled time or due date morning</Text>
+                </View>
+                <Switch
+                  value={notifPrefs.taskReminders}
+                  onValueChange={(v) => updateNotifPref({ taskReminders: v })}
+                  trackColor={{ true: colors.primary, false: colors.slate200 }}
+                  thumbColor={colors.white}
+                />
+              </View>
+
+              <View style={s.integrationRow}>
+                <View style={{ flex: 1, minWidth: 0 }}>
+                  <Text weight="semibold" style={s.subToggleTitle}>Habit Nudges</Text>
+                  <Text style={s.integrationSub}>Daily reminders for your active habits</Text>
+                </View>
+                <Switch
+                  value={notifPrefs.habitReminders}
+                  onValueChange={(v) => updateNotifPref({ habitReminders: v })}
+                  trackColor={{ true: colors.primary, false: colors.slate200 }}
+                  thumbColor={colors.white}
+                />
+              </View>
+
+              <View style={s.integrationRow}>
+                <View style={{ flex: 1, minWidth: 0 }}>
+                  <Text weight="semibold" style={s.subToggleTitle}>Event Alerts</Text>
+                  <Text style={s.integrationSub}>Notify before upcoming calendar events</Text>
+                </View>
+                <Switch
+                  value={notifPrefs.eventReminders}
+                  onValueChange={(v) => updateNotifPref({ eventReminders: v })}
+                  trackColor={{ true: colors.primary, false: colors.slate200 }}
+                  thumbColor={colors.white}
+                />
+              </View>
+
+              {notifPrefs.eventReminders ? (
+                <View style={{ gap: 6 }}>
+                  <Label>Event Lead Time</Label>
+                  <View style={s.chipRow}>
+                    {(
+                      [
+                        { label: "At time", value: 0 },
+                        { label: "15m before", value: 15 },
+                        { label: "30m before", value: 30 },
+                      ] as const
+                    ).map((opt) => (
+                      <Chip
+                        key={opt.value}
+                        label={opt.label}
+                        selected={notifPrefs.eventLeadMinutes === opt.value}
+                        onPress={() => updateNotifPref({ eventLeadMinutes: opt.value })}
+                      />
+                    ))}
+                  </View>
+                </View>
+              ) : null}
+
+              <Button
+                label="Send Test Notification"
+                small
+                variant="outline"
+                onPress={handleTestNotification}
+                icon={<Feather name="bell" size={14} color={colors.primary} />}
+              />
+            </>
+          ) : null}
         </Card>
 
         <SectionLabel>CONNECTED ACCOUNTS</SectionLabel>
@@ -570,6 +648,17 @@ const s = StyleSheet.create({
     paddingVertical: 10,
   },
   signOutText: { color: colors.danger, fontSize: 13 },
+  clearCacheBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 6,
+    backgroundColor: colors.slate100,
+    borderRadius: radii.md,
+    paddingVertical: 10,
+    paddingHorizontal: 14,
+  },
+  clearCacheText: { color: colors.slate600, fontSize: 13 },
   integrationRow: { flexDirection: "row", alignItems: "center", gap: 12 },
   integrationIcon: {
     width: 44,
@@ -581,19 +670,6 @@ const s = StyleSheet.create({
   integrationTitle: { fontSize: 15, color: colors.text },
   subToggleTitle: { fontSize: 14, color: colors.text },
   integrationSub: { fontSize: 12, color: colors.subtle, marginTop: 2 },
-  statsGrid: { flexDirection: "row", gap: 8 },
-  statCell: {
-    flex: 1,
-    backgroundColor: colors.bg,
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: radii.md,
-    paddingVertical: 10,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  statNum: { fontSize: 16, color: colors.text },
-  statLabel: { fontSize: 8, color: colors.subtle, letterSpacing: 0.7, marginTop: 2 },
   chipRow: { flexDirection: "row", flexWrap: "wrap", gap: 7 },
   aboutCard: { flexDirection: "row", alignItems: "center", gap: 12 },
   aboutLogo: {

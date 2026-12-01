@@ -1,7 +1,7 @@
 import { useState, useEffect } from "react";
-import { useSearchParams, Link } from "react-router-dom";
+import { useSearchParams } from "react-router-dom";
 import { useAuthStore } from "../store/useAuthStore.ts";
-import { Flower2, AlertCircle, Check, ArrowLeft } from "lucide-react";
+import { Flower2, AlertCircle, Check, Eye, EyeOff } from "lucide-react";
 import { motion } from "motion/react";
 import { loginSchema, registerSchema } from "../lib/validation.ts";
 import { z } from "zod";
@@ -13,6 +13,7 @@ export default function AuthPage() {
   const [isLogin, setIsLogin] = useState(mode !== "register" && mode !== "signup");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [displayName, setDisplayName] = useState("");
   const [error, setError] = useState("");
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
@@ -184,13 +185,23 @@ export default function AuthPage() {
             </div>
             <div>
               <label className="block text-sm font-semibold text-slate-700 mb-1 ml-1">Password</label>
-              <input
-                type="password"
-                className={`w-full px-5 py-4 bg-slate-50 border-none rounded-2xl focus:ring-2 focus:ring-bloom-pink focus:bg-white transition-all outline-none ${fieldErrors.password ? "ring-2 ring-red-200" : ""}`}
-                placeholder="••••••••"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-              />
+              <div className="relative">
+                <input
+                  type={showPassword ? "text" : "password"}
+                  className={`w-full px-5 py-4 pr-12 bg-slate-50 border-none rounded-2xl focus:ring-2 focus:ring-bloom-pink focus:bg-white transition-all outline-none ${fieldErrors.password ? "ring-2 ring-red-200" : ""}`}
+                  placeholder="••••••••"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((prev) => !prev)}
+                  aria-label={showPassword ? "Hide password" : "Show password"}
+                  className="absolute right-4 top-1/2 -translate-y-1/2 p-1.5 text-slate-400 hover:text-slate-600 transition-colors cursor-pointer outline-none"
+                >
+                  {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                </button>
+              </div>
               {fieldErrors.password && <p className="text-red-500 text-xs mt-1 ml-1">{fieldErrors.password}</p>}
             </div>
 
@@ -227,7 +238,7 @@ export default function AuthPage() {
           </form>
         )}
 
-        <div className="mt-8 text-center space-y-3">
+        <div className="mt-8 text-center">
           <button 
             type="button"
             onClick={() => {
@@ -240,16 +251,6 @@ export default function AuthPage() {
           >
             {isLogin ? "New here? Create an account" : "Already have an account? Sign in"}
           </button>
-
-          <div className="pt-2 border-t border-slate-100">
-            <Link
-              to="/welcome"
-              className="inline-flex items-center gap-1.5 text-xs text-slate-400 hover:text-slate-700 dark:hover:text-slate-300 font-semibold transition-colors"
-            >
-              <ArrowLeft className="w-3.5 h-3.5" />
-              <span>Back to Welcome & Feature Tour</span>
-            </Link>
-          </div>
         </div>
       </motion.div>
     </div>

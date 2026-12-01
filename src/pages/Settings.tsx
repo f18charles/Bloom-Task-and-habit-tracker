@@ -1,6 +1,8 @@
 import { useState, useEffect } from "react";
 import { useAuthStore } from "../store/useAuthStore.ts";
 import { useToastStore } from "../store/useToastStore.ts";
+import { useNotificationStore } from "../store/useNotificationStore.ts";
+import { useNotifications } from "../hooks/useNotifications.ts";
 import api from "../api/axios.ts";
 import { 
   Calendar, 
@@ -14,13 +16,16 @@ import {
   Rocket,
   Bug,
   Lightbulb,
-  Check
+  Check,
+  Bell
 } from "lucide-react";
 import { cn } from "../lib/utils.ts";
 import { motion } from "motion/react";
 
 export default function Settings() {
   const { user, logout } = useAuthStore();
+  const { preferences: notifPrefs, updatePreferences: updateNotifPrefs } = useNotificationStore();
+  const { permissionStatus, requestPermission, sendTestNotification } = useNotifications(false);
   const [isCalendarConnected, setIsCalendarConnected] = useState(false);
   const [lastSyncedAt, setLastSyncedAt] = useState<string | null>(null);
   const [isSyncing, setIsSyncing] = useState(false);
@@ -254,6 +259,126 @@ export default function Settings() {
                   <p className="text-[10px] font-bold text-orange-600 dark:text-orange-300 uppercase tracking-widest">Two-Way Pull</p>
                   <p className="text-xs sm:text-sm text-gray-600 dark:text-slate-300 mt-0.5">Events are synced from Google.</p>
                 </div>
+              </div>
+            </div>
+          )}
+        </div>
+      </section>
+
+      {/* Notifications & Reminders Section */}
+      <section className="space-y-3">
+        <h2 className="text-base sm:text-lg font-bold text-gray-800 dark:text-white">Notifications & Reminders</h2>
+        <div className="bloom-card p-4 sm:p-6 space-y-5">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="flex items-center gap-3 sm:gap-4">
+              <div className={cn(
+                "w-10 h-10 sm:w-12 sm:h-12 rounded-xl sm:rounded-2xl flex items-center justify-center shrink-0",
+                notifPrefs.enabled
+                  ? "bg-bloom-pink-light text-bloom-pink dark:bg-bloom-pink/20"
+                  : "bg-slate-100 text-slate-400 dark:bg-slate-700"
+              )}>
+                <Bell className="w-5 h-5 sm:w-6 sm:h-6" />
+              </div>
+              <div>
+                <h3 className="text-sm sm:text-base font-bold text-gray-800 dark:text-white">Reminder Alerts</h3>
+                <p className="text-xs sm:text-sm text-gray-400 dark:text-slate-300">
+                  {permissionStatus === "granted"
+                    ? "Browser & in-app alerts enabled"
+                    : permissionStatus === "denied"
+                      ? "In-app alerts active (browser notifications blocked)"
+                      : "In-app alerts active — allow browser popups if desired"}
+                </p>
+              </div>
+            </div>
+            <div className="flex items-center gap-3 self-end sm:self-auto">
+              {permissionStatus === "default" && (
+                <button
+                  type="button"
+                  onClick={requestPermission}
+                  className="text-xs font-bold text-bloom-pink bg-bloom-pink-light dark:bg-bloom-pink/20 px-3.5 py-2 rounded-xl hover:brightness-95 transition-all cursor-pointer"
+                >
+                  Allow Browser Alerts
+                </button>
+              )}
+              <label className="relative inline-flex items-center cursor-pointer">
+                <input
+                  type="checkbox"
+                  aria-label="Enable reminders"
+                  className="sr-only peer"
+                  checked={notifPrefs.enabled}
+                  onChange={(e) => updateNotifPrefs({ enabled: e.target.checked })}
+                />
+                <div className="w-11 h-6 bg-slate-200 dark:bg-slate-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-bloom-pink"></div>
+              </label>
+            </div>
+          </div>
+
+          {notifPrefs.enabled && (
+            <div className="pt-4 border-t border-slate-100 dark:border-slate-700/60 space-y-4">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                {[
+                  { key: "taskReminders" as const, label: "Task Reminders", sub: "Scheduled & due dates" },
+                  { key: "habitReminders" as const, label: "Habit Nudges", sub: "Daily reminder times" },
+                  { key: "eventReminders" as const, label: "Calendar Events", sub: "Before start time" },
+                ].map((item) => (
+                  <label
+                    key={item.key}
+                    className="flex items-center justify-between p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-100 dark:border-slate-700 cursor-pointer"
+                  >
+                    <div>
+                      <p className="text-xs font-bold text-gray-800 dark:text-white">{item.label}</p>
+                      <p className="text-[11px] text-gray-400 dark:text-slate-400">{item.sub}</p>
+                    </div>
+                    <input
+                      type="checkbox"
+                      checked={notifPrefs[item.key]}
+                      onChange={(e) => updateNotifPrefs({ [item.key]: e.target.checked })}
+                      className="w-4 h-4 rounded text-bloom-pink focus:ring-bloom-pink cursor-pointer"
+                    />
+                  </label>
+                ))}
+              </div>
+
+              {notifPrefs.eventReminders && (
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <span className="text-xs font-bold text-gray-700 dark:text-slate-200">
+                    Event Lead Time
+                  </span>
+                  <div className="flex items-center gap-2">
+                    {(
+                      [
+                        { label: "At start", value: 0 },
+                        { label: "15m before", value: 15 },
+                        { label: "30m before", value: 30 },
+                      ] as const
+                    ).map((opt) => (
+                      <button
+                        key={opt.value}
+                        type="button"
+                        onClick={() => updateNotifPrefs({ eventLeadMinutes: opt.value })}
+                        className={cn(
+                          "px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer",
+                          notifPrefs.eventLeadMinutes === opt.value
+                            ? "bg-bloom-pink text-white shadow-xs"
+                            : "bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200"
+                        )}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              <div className="flex justify-end">
+                <button
+                  type="button"
+                  onClick={sendTestNotification}
+                  className="flex items-center gap-2 text-xs font-bold text-bloom-pink bg-bloom-pink-light dark:bg-bloom-pink/20 px-4 py-2 rounded-xl hover:brightness-95 transition-all cursor-pointer"
+                >
+                  <Bell className="w-3.5 h-3.5" />
+                  Send Test Notification
+                </button>
               </div>
             </div>
           )}

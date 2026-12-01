@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import api from "../api/axios.ts";
+import { markWelcomeViewed } from "../lib/welcomeCookie.ts";
 
 interface User {
   id: string;
@@ -49,6 +50,7 @@ export const useAuthStore = create<AuthState>((set) => ({
     const { data } = await api.post("/auth/login", credentials);
     const user = data.data.user;
     const token = data.data.token;
+    markWelcomeViewed();
     set({ user, token, isLoading: false });
     localStorage.setItem("bloom-token", token);
     localStorage.setItem("bloom-user", JSON.stringify(user));
@@ -57,11 +59,13 @@ export const useAuthStore = create<AuthState>((set) => ({
     const { data } = await api.post("/auth/register", registerData);
     const user = data.data.user;
     const token = data.data.token;
+    markWelcomeViewed();
     set({ user, token, isLoading: false });
     localStorage.setItem("bloom-token", token);
     localStorage.setItem("bloom-user", JSON.stringify(user));
   },
   logout: () => {
+    markWelcomeViewed();
     localStorage.removeItem("bloom-token");
     localStorage.removeItem("bloom-user");
     set({ user: null, token: null, isLoading: false });
@@ -76,6 +80,7 @@ export const useAuthStore = create<AuthState>((set) => ({
     try {
       const { data } = await api.get("/auth/me");
       const user = data.data;
+      markWelcomeViewed();
       set({ user, isLoading: false });
       localStorage.setItem("bloom-user", JSON.stringify(user));
     } catch {

@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { X, Calendar, Check, Trash2, Plus, ChevronDown, ChevronRight, CornerDownRight, Layers, Loader2, CheckCircle2 } from "lucide-react";
+import { X, Calendar, Check, Trash2, Plus, ChevronDown, ChevronRight, CornerDownRight, Layers, Loader2, Bell } from "lucide-react";
 import { useTaskStore, Task, SubtaskLevel2, SubtaskLevel3 } from "../store/useTaskStore.ts";
 import { motion, AnimatePresence } from "motion/react";
 import { cn } from "../lib/utils.ts";
@@ -11,6 +11,14 @@ interface TaskModalProps {
   defaultStatus?: string;
 }
 
+function toLocalDateTimeInput(iso?: string): string {
+  if (!iso) return "";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "";
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
 export default function TaskModal({ isOpen, onClose, task, defaultStatus }: TaskModalProps) {
   const { addTask, updateTask } = useTaskStore();
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -20,6 +28,7 @@ export default function TaskModal({ isOpen, onClose, task, defaultStatus }: Task
     status: "TODO" as "TODO" | "IN_PROGRESS" | "DONE",
     priority: "MEDIUM" as "LOW" | "MEDIUM" | "HIGH" | "URGENT",
     dueDate: "",
+    reminderAt: "",
     isRecurring: false,
     recurrenceRule: "DAILY" as "DAILY" | "WEEKLY" | "MONTHLY",
     syncToGoogle: false
@@ -42,6 +51,7 @@ export default function TaskModal({ isOpen, onClose, task, defaultStatus }: Task
         status: task.status,
         priority: task.priority || "MEDIUM",
         dueDate: task.dueDate ? new Date(task.dueDate).toISOString().split('T')[0] : "",
+        reminderAt: toLocalDateTimeInput(task.reminderAt),
         isRecurring: !!task.isRecurring,
         recurrenceRule: task.recurrenceRule || "DAILY",
         syncToGoogle: !!task.googleEventId
@@ -80,6 +90,7 @@ export default function TaskModal({ isOpen, onClose, task, defaultStatus }: Task
         status: (defaultStatus as any) || "TODO",
         priority: "MEDIUM",
         dueDate: "",
+        reminderAt: "",
         isRecurring: false,
         recurrenceRule: "DAILY",
         syncToGoogle: false
@@ -182,6 +193,7 @@ export default function TaskModal({ isOpen, onClose, task, defaultStatus }: Task
         ...formData,
         subtasks,
         dueDate: formData.dueDate ? new Date(formData.dueDate).toISOString() : undefined,
+        reminderAt: formData.reminderAt ? new Date(formData.reminderAt).toISOString() : undefined,
         isRecurring: formData.isRecurring,
         recurrenceRule: formData.isRecurring ? formData.recurrenceRule : undefined
       };
@@ -301,6 +313,31 @@ export default function TaskModal({ isOpen, onClose, task, defaultStatus }: Task
                     onChange={e => setFormData({ ...formData, dueDate: e.target.value })}
                   />
                 </div>
+              </div>
+
+              {/* Reminder Date/Time */}
+              <div className="space-y-2">
+                <div className="flex items-center justify-between">
+                  <label className="flex items-center gap-1.5 text-[10px] font-black uppercase tracking-widest text-slate-400">
+                    <Bell className="w-3 h-3 text-bloom-pink" />
+                    Reminder (Optional)
+                  </label>
+                  {formData.reminderAt && (
+                    <button
+                      type="button"
+                      onClick={() => setFormData({ ...formData, reminderAt: "" })}
+                      className="text-[11px] font-semibold text-slate-400 hover:text-bloom-pink cursor-pointer"
+                    >
+                      Clear
+                    </button>
+                  )}
+                </div>
+                <input
+                  type="datetime-local"
+                  className="w-full p-3 bg-slate-50 dark:bg-slate-900/50 rounded-xl font-bold text-sm text-slate-700 dark:text-slate-200 outline-none border border-slate-100 dark:border-slate-700/60 focus:border-bloom-pink/40"
+                  value={formData.reminderAt}
+                  onChange={e => setFormData({ ...formData, reminderAt: e.target.value })}
+                />
               </div>
 
               {/* Recurring & Sync Controls */}

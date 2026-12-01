@@ -6,6 +6,7 @@ import { useNotifications } from "./hooks/useNotifications.ts";
 import { ErrorBoundary } from "./components/ErrorBoundary.tsx";
 import ToastContainer from "./components/Toast.tsx";
 import { useToastStore } from "./store/useToastStore.ts";
+import { hasViewedWelcome } from "./lib/welcomeCookie.ts";
 
 // Route-based code splitting
 const Dashboard = lazy(() => import("./pages/Dashboard.tsx"));
@@ -30,7 +31,7 @@ function ProtectedRoute({ children }: { children: React.ReactNode }) {
   const { user, isLoading } = useAuthStore();
   
   if (isLoading) return <PageLoading />;
-  if (!user) return <Navigate to="/welcome" />;
+  if (!user) return <Navigate to={hasViewedWelcome() ? "/auth" : "/welcome"} replace />;
   
   return (
     <ErrorBoundary>
@@ -41,7 +42,7 @@ function ProtectedRoute({ children }: { children: React.ReactNode }) {
 
 export default function App() {
   const { checkAuth, user, isLoading } = useAuthStore();
-  useNotifications(); // Request permissions
+  useNotifications(true); // Start reminder scheduler & permissions
 
   useEffect(() => {
     checkAuth();
@@ -103,6 +104,8 @@ export default function App() {
                 <PageLoading />
               ) : user ? (
                 <ProtectedRoute><Dashboard /></ProtectedRoute>
+              ) : hasViewedWelcome() ? (
+                <Navigate to="/auth" replace />
               ) : (
                 <Welcome />
               )

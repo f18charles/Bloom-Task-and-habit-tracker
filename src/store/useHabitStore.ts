@@ -6,6 +6,7 @@ export interface Habit {
   id: string;
   title: string;
   frequency: "DAILY" | "WEEKLY";
+  reminderTime?: string | null;
   logs: { completedAt: string }[];
 }
 
